@@ -148,24 +148,34 @@ ${classe_dentale ? `- Classe dentale/funzionale: ${classe_dentale}` : ""}`;
     const decoder = new TextDecoder();
     let sseBuffer = "";
     let markdown = "";
-    while (true) {
+    let complete = false;
+    try {
+    while (!complete) {
       const { done, value } = await reader.read();
       if (done) break;
       sseBuffer += decoder.decode(value, { stream: true });
       let idx: number;
-      while ((idx = sseBuffer.indexOf("\n")) !== -1) {
+      while (!complete && (idx = sseBuffer.indexOf("\n")) !== -1) {
         let line = sseBuffer.slice(0, idx);
         sseBuffer = sseBuffer.slice(idx + 1);
         if (line.endsWith("\r")) line = line.slice(0, -1);
         if (!line.startsWith("data: ")) continue;
         const payload = line.slice(6).trim();
-        if (payload === "[DONE]") continue;
-        try {
-          const delta = JSON.parse(payload).choices?.[0]?.delta?.content;
-          if (delta) markdown += delta;
-        } catch { /* linea non JSON (keep-alive): ignorata */ }
+        if (payload === "[DONE]") { complete = true; break; }
+        if (!payload) continue;
+        const event = JSON.parse(payload);
+        if (event.error) throw new Error("Generazione della consulenza interrotta dal servizio AI");
+        const choice = event.choices?.[0];
+        if (choice?.delta?.content) markdown += choice.delta.content;
+        if (choice?.finish_reason === "stop") complete = true;
+        else if (choice?.finish_reason) throw new Error("Consulenza incompleta");
       }
     }
+    } finally {
+      void reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+    if (!complete || !markdown.trim()) throw new Error("Consulenza non completata");
 
     const amcop = applyAmcopTemplate(markdown, Number(age));
     markdown = amcop.markdown;

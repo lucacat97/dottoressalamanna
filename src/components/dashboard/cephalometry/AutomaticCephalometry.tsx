@@ -13,7 +13,8 @@ import { downloadConsultationDocument } from "@/lib/consultation-download";
 import { LANDMARKS, POINT_LABELS, SEGMENTS, MEASURE_LABELS, JARABAK_LABELS, formattedMeasure, formattedJarabak, calculateMeasures, calculateJarabak, analysisSignature, type Points, type Landmark, type JarabakMeasures } from "@/lib/cephalometry/geometry";
 import { detectLandmarks } from "@/lib/cephalometry/landmark-detect";
 import { MODEL_ATTRIBUTION } from "@/lib/cephalometry/landmark-model";
-import { analysisSchema, downloadBlob, readMilaStream, type Analysis } from "@/lib/cephalometry/analysis";
+import { analysisSchema, downloadBlob, type Analysis } from "@/lib/cephalometry/analysis";
+import { fetchConsultation } from "@/lib/consultation-stream";
 import { exportTrace } from "@/lib/cephalometry/export";
 import { useAutomaticCephalometryAccess } from "@/hooks/useAutomaticCephalometryAccess";
 
@@ -116,14 +117,13 @@ function AutomaticCephalometryEditor() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error("Accedi nuovamente all’area riservata.");
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orthodontic-diagnosis`, {
+      const result = await fetchConsultation(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orthodontic-diagnosis`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ nome: "Paziente", cognome: "", age: Number(age), sex,
           angolo_sellare: measures.angolo_sellare, anb: measures.anb, wits: measures.wits,
           angolo_articolare: measures.angolo_articolare, angolo_goniaco: measures.angolo_goniaco, rapporto_ns_gome: measures.rapporto_ns_gome }),
       });
-      if (!response.ok || !response.body) { const error = await response.json().catch(() => ({})); throw new Error(error.error ?? "Generazione non disponibile"); }
-      const result = await readMilaStream(response.body); setReport(result); setReportSignature(signature); setTab("report");
+      setReport(result); setReportSignature(signature); setTab("report");
       toast({ title: "Consulenza MILA disponibile" });
     } catch (e) { fail(e); } finally { setBusy(false); }
   };

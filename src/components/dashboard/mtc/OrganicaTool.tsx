@@ -10,6 +10,7 @@ import ReportRenderer from "./ReportRenderer";
 import { SYMPTOM_CATEGORIES, type Symptom } from "./symptomCategories";
 import RetroFeedback from "../RetroFeedback";
 import ConsultationProgress from "../ConsultationProgress";
+import { fetchConsultation } from "@/lib/consultation-stream";
 
 const DISCLAIMER = `⚠️ Disclaimer: Questo strumento fornisce esclusivamente un supporto all'analisi clinica basata sui principi della Medicina Tradizionale Cinese e NON costituisce in alcun modo una diagnosi medica. La responsabilità diagnostica e terapeutica resta interamente in capo al professionista sanitario.`;
 
@@ -101,7 +102,7 @@ export default function OrganicaTool() {
           .map(s => ({ category: cat.name, name: s.name }))
       );
 
-      const response = await fetch(
+      const fullText = await fetchConsultation(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/mtc-diagnosis`,
         {
           method: "POST",
@@ -117,39 +118,6 @@ export default function OrganicaTool() {
           }),
         }
       );
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || `Errore ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error("Nessun stream ricevuto");
-
-      const decoder = new TextDecoder();
-      let fullText = "";
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        let newlineIndex: number;
-        while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-          let line = buffer.slice(0, newlineIndex);
-          buffer = buffer.slice(newlineIndex + 1);
-          if (line.endsWith("\r")) line = line.slice(0, -1);
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === "[DONE]") break;
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const content = parsed.choices?.[0]?.delta?.content;
-            if (content) fullText += content;
-          } catch {}
-        }
-      }
 
       setResultMarkdown(fullText);
     } catch (err: any) {

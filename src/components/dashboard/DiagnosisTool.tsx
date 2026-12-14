@@ -7,6 +7,7 @@ import { extractPdfTextWithFallback } from "@/lib/pdf-extract";
 import { getBranding, generateHtmlHeader } from "./BrandingSettings";
 import RetroFeedback from "./RetroFeedback";
 import ConsultationProgress from "./ConsultationProgress";
+import { fetchConsultation } from "@/lib/consultation-stream";
 const MONTHLY_LIMIT = 30;
 
 const DISCLAIMER = `⚠️ Disclaimer: Questo strumento fornisce esclusivamente un supporto all'analisi clinica e NON costituisce in alcun modo una diagnosi medica. La responsabilità diagnostica resta interamente in capo al professionista sanitario. L'utilizzo di questo strumento non sostituisce il giudizio clinico del medico.`;
@@ -143,7 +144,7 @@ const DiagnosisTool = () => {
     }
 
     try {
-      const resp = await fetch(
+      const assistantText = await fetchConsultation(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/diagnosis-support`,
         {
           method: "POST",
@@ -155,44 +156,10 @@ const DiagnosisTool = () => {
         }
       );
 
-      if (!resp.ok || !resp.body) {
-        const err = await resp.json().catch(() => ({ error: "Errore sconosciuto" }));
-        toast({ title: "Errore analisi", description: err.error, variant: "destructive" });
-        setIsAnalyzing(false);
-        return;
-      }
-
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let assistantText = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let newlineIndex: number;
-        while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-          let line = buffer.slice(0, newlineIndex);
-          buffer = buffer.slice(newlineIndex + 1);
-          if (line.endsWith("\r")) line = line.slice(0, -1);
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === "[DONE]") break;
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const content = parsed.choices?.[0]?.delta?.content;
-            if (content) assistantText += content;
-          } catch {
-            buffer = line + "\n" + buffer;
-            break;
-          }
-        }
-      }
       setResult(assistantText);
     } catch (e) {
       console.error(e);
-      toast({ title: "Errore", description: "Si è verificato un errore durante l'analisi.", variant: "destructive" });
+      toast({ title: "Errore", description: e instanceof Error ? e.message : "Si è verificato un errore durante l’analisi.", variant: "destructive" });
     } finally {
       setIsAnalyzing(false);
     }

@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Correggere e collaudare l’attesa di completamento delle consulenze MILA senza ripetere richieste o consumare altri crediti
+- [x] Aggiungere 5 crediti a Maria Estera (maria.estera@yahoo.com) e verificarne il saldo
+- [ ] Verificare il caso reale di Maria: in attesa di una sua nuova prova dopo aggiornamento del sito
+
 - [ ] Riservare la Cefalometria Automatica alle sole email abilitate; elenco in attesa dell'utente
 
 - [x] Cefalometria Automatica: editor dei punti, calcoli geometrici, calibrazione e download del tracciato

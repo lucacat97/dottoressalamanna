@@ -13,6 +13,7 @@ import { extractPdfTextWithFallback } from "@/lib/pdf-extract";
 import { downloadConsultationDocument } from "@/lib/consultation-download";
 import RetroFeedback from "./RetroFeedback";
 import ConsultationProgress from "./ConsultationProgress";
+import { fetchConsultation } from "@/lib/consultation-stream";
 
 const MONTHLY_LIMIT = 30;
 const DIAGNOSIS_TOOL = "diagnosis-support";
@@ -326,7 +327,7 @@ const MilaMethodTool = ({ onOpenCheckup }: { onOpenCheckup?: () => void }) => {
 
   // ---------- Generation ----------
   const callDiagnosis = async (token: string, documentText: string) => {
-    const resp = await fetch(
+    return await fetchConsultation(
       `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/diagnosis-support`,
       {
         method: "POST",
@@ -334,15 +335,11 @@ const MilaMethodTool = ({ onOpenCheckup }: { onOpenCheckup?: () => void }) => {
         body: JSON.stringify({ documentText: documentText.slice(0, 15000) }),
       }
     );
-    if (!resp.ok || !resp.body) {
-      const err = await resp.json().catch(() => ({ error: "Errore sconosciuto" }));
-      throw new Error(err.error || "Errore consulenza clinica");
-    }
-    return await readSseStream(resp.body);
+
   };
 
   const callOrtho = async (token: string, f: OrthoForm) => {
-    const resp = await fetch(
+    return await fetchConsultation(
       `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/orthodontic-diagnosis`,
       {
         method: "POST",
@@ -362,41 +359,6 @@ const MilaMethodTool = ({ onOpenCheckup }: { onOpenCheckup?: () => void }) => {
         }),
       }
     );
-    if (!resp.ok || !resp.body) {
-      const err = await resp.json().catch(() => ({ error: "Errore sconosciuto" }));
-      throw new Error(err.error || "Errore consulenza ortodontica");
-    }
-    return await readSseStream(resp.body);
-  };
-
-  const readSseStream = async (body: ReadableStream<Uint8Array>): Promise<string> => {
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let assistantText = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newlineIndex: number;
-      while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-        let line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        if (line.endsWith("\r")) line = line.slice(0, -1);
-        if (!line.startsWith("data: ")) continue;
-        const jsonStr = line.slice(6).trim();
-        if (jsonStr === "[DONE]") break;
-        try {
-          const parsed = JSON.parse(jsonStr);
-          const content = parsed.choices?.[0]?.delta?.content;
-          if (content) assistantText += content;
-        } catch {
-          buffer = line + "\n" + buffer;
-          break;
-        }
-      }
-    }
-    return assistantText;
   };
 
   const handleGenerate = async () => {

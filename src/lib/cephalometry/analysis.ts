@@ -30,28 +30,4 @@ export function downloadBlob(blob: Blob, filename: string) {
 /** Dedicated public HRNet model (CEPHA29), run locally; points always verified by the professional. */
 export const LANDMARK_MODEL_STATUS = "public_model_unvalidated" as const;
 
-export async function readMilaStream(body: ReadableStream<Uint8Array>) {
-  const reader = body.getReader(), decoder = new TextDecoder();
-  let buffer = "", output = "";
-  const consume = (line: string) => {
-    if (!line.startsWith("data:")) return;
-    const raw = line.slice(5).trim();
-    if (!raw || raw === "[DONE]") return;
-    const event = JSON.parse(raw);
-    if (event.error) throw new Error(typeof event.error === "string" ? event.error : "Generazione interrotta");
-    output += event.choices?.[0]?.delta?.content ?? "";
-  };
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n"); buffer = lines.pop() ?? "";
-      lines.forEach(consume);
-    }
-    buffer += decoder.decode();
-    if (buffer.trim()) consume(buffer);
-  } finally { reader.releaseLock(); }
-  if (!output.trim()) throw new Error("Nessuna consulenza ricevuta");
-  return output;
-}
+export { readConsultationStream as readMilaStream } from "../consultation-stream";
