@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Course edition reads are enforced by database policies: listed states are public; other states require admin or confirmed course access, preserving both public landing pages and participant access.
+
 - Clinical consultation clients share `src/lib/consultation-stream.ts`: stop at DONE/normal finish, reject partial or empty results, bound request duration, and never auto-retry because each request can consume a credit.
 
 - Automatic cephalometry visibility and ruler requests require `can_use_automatic_cephalometry()`, backed by an RLS-protected email allowlist; fail closed without implicit admin or plan bypasses to keep access explicitly assigned.
