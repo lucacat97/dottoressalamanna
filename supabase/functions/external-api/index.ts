@@ -10,6 +10,7 @@ import { buildMarkdownPdf } from "../_shared/markdown-pdf.ts";
 import { z } from "npm:zod@3.25.76";
 import { createPatientRedactor, patientInitials, redactClinicalValue } from "../_shared/patient-privacy.ts";
 import { retrievalResponse } from "./retrieval-response.ts";
+import { sendLoggedTemplateEmail } from "../_shared/transactional-email-templates/send-logged.ts";
 import { type CephalometryInput } from "../_shared/amcop-retrieval.ts";
 
 const corsHeaders = {
@@ -682,7 +683,7 @@ ${classe_dentale ? `- Classe dentale/funzionale confermata: ${classe_dentale}` :
       '<img src="$2" alt="$1" style="max-width:420px;width:100%;height:auto;display:block;margin:12px 0;border-radius:8px;" />');
     const fullHtml = wrapInHtmlDocument(htmlBody);
 
-    // ── Send the consulenza by email to the professional via send-transactional-email ──
+    // ── Send the consulenza by email to the professional ──
     const consultationTypeMap: Record<string, string> = {
       diagnosis: "Consulenza sul caso",
       orthodontic: "Consulenza Cefalometrica",
@@ -838,37 +839,18 @@ ${classe_dentale ? `- Classe dentale/funzionale confermata: ${classe_dentale}` :
     // ── Invio email al professionista (corpo: solo introduzione + link al documento Word) ──
     let emailDelivery: { sent: boolean; error?: string } = { sent: false };
     try {
-      const supaUrl2 = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
-      const anonJwt = Deno.env.get("SUPABASE_ANON_KEY")!;
-      const sendRespRaw = await fetch(`${supaUrl2}/functions/v1/send-transactional-email`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${anonJwt}`,
-          "apikey": anonJwt,
+      const sendResult = await sendLoggedTemplateEmail(supabaseAdmin, "consultation-delivery", profEmail, {
+        idempotencyKey: `consultation-${tool}-${accountFolderId}-${crypto.randomUUID()}`,
+        templateData: {
+          professionalFirstName: profFirst,
+          professionalLastName: profLast,
+          consultationType,
+          introHtml,
+          downloadUrl,
+          downloadUrlPdf,
         },
-        body: JSON.stringify({
-          templateName: "consultation-delivery",
-          recipientEmail: profEmail,
-          idempotencyKey: `consultation-${tool}-${accountFolderId}-${crypto.randomUUID()}`,
-          templateData: {
-            professionalFirstName: profFirst,
-            professionalLastName: profLast,
-            consultationType,
-            introHtml,
-            downloadUrl,
-            downloadUrlPdf,
-          },
-        }),
       });
-      if (!sendRespRaw.ok) {
-        const errText = await sendRespRaw.text().catch(() => "");
-        console.error("[external-api] email send error:", sendRespRaw.status, errText);
-        emailDelivery = { sent: false, error: `HTTP ${sendRespRaw.status}: ${errText.slice(0, 200)}` };
-      } else {
-        await sendRespRaw.text().catch(() => "");
-        emailDelivery = { sent: true };
-      }
+      emailDelivery = sendResult.sent ? { sent: true } : { sent: false, error: sendResult.reason };
     } catch (mailErr) {
       console.error("[external-api] email send exception:", mailErr);
       emailDelivery = { sent: false, error: String((mailErr as Error)?.message || mailErr) };

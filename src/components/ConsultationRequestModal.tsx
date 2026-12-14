@@ -88,26 +88,15 @@ const ConsultationRequestModal = ({
     setLoading(true);
     try {
       const attachments = allowAttachments ? await uploadFiles() : [];
-      const { error } = await supabase.functions.invoke("send-transactional-email", {
+      const { error } = await supabase.functions.invoke("send-consultation-request", {
         body: {
-          templateName: "consultation-request",
-          recipientEmail,
-          idempotencyKey: `consult-req-${variant}-${Date.now()}-${form.email}`,
-          purpose: "transactional",
-          templateData: {
-            requesterName: form.name,
-            requesterEmail: form.email,
-            requesterPhone: form.phone,
-            message: form.message,
-            sourcePage: typeof window !== "undefined" ? window.location.href : "",
-            channel: variant === "pec"
-              ? "PEC — Richiesta diretta alla Dott.ssa"
-              : variant === "direct"
-              ? "Diretto — Scrivi alla Dott.ssa"
-              : "Web — Richiesta consulenza",
-            attachments,
-          },
-          replyTo: form.email,
+          variant,
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          message: form.message,
+          sourcePage: typeof window !== "undefined" ? window.location.href.slice(0, 500) : "",
+          attachments,
         },
       });
       if (error) throw error;

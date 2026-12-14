@@ -6,7 +6,10 @@ verify_jwt = false
 [functions.external-api]
 verify_jwt = false
 
-[functions.send-transactional-email]
+[functions.send-consultation-request]
+verify_jwt = false
+
+[functions.preview-transactional-email]
 verify_jwt = false
 
 [functions.create-checkout]

@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { sendLoggedTemplateEmail } from "../_shared/transactional-email-templates/send-logged.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -112,17 +113,13 @@ Deno.serve(async (req) => {
     const inviteUrl = `${origin}/login?invite=${token}`;
     const toolsLabel = tools.map(t => TOOL_LABELS[t] || t).join(", ");
 
-    // Inoltra il JWT dell'utente (admin) per superare verify_jwt della funzione email
-    const { error: mailErr } = await admin.functions.invoke("send-transactional-email", {
-      body: {
-        templateName: "invitation",
-        recipientEmail: email,
+    try {
+      await sendLoggedTemplateEmail(admin, "invitation", email, {
         templateData: { inviteUrl, recipientEmail: email, toolsLabel },
-      },
-      headers: { Authorization: authHeader },
-    });
-    if (mailErr) {
-      console.error("send-transactional-email error", mailErr);
+        idempotencyKey: `invitation-${keyRow.id}`,
+      });
+    } catch (mailErr) {
+      console.error("invitation email error", mailErr);
     }
 
     return new Response(JSON.stringify({ success: true, inviteUrl }), {
